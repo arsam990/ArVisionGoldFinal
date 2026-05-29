@@ -7,8 +7,7 @@ class AppConstants {
   AppConstants._();
 
   // ── Flask API ──────────────────────────────────────────────────────────────
-  static const String flaskBaseUrl = 'http://192.168.100.80:5000';
-
+static const String flaskBaseUrl = 'http://10.10.42.33:5000';
   static const String predictEndpoint   = '$flaskBaseUrl/predict';
   static const String livePriceEndpoint = '$flaskBaseUrl/live_price';
 

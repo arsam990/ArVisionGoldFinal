@@ -1,0 +1,130 @@
+import 'dart:convert';
+import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
+import 'dart:math' as math;
+import '../theme/app_theme.dart';
+import '../widgets/app_scaffold.dart';
+import '../widgets/glass_shell.dart';
+import '../widgets/gradient_button.dart';
+import '../services/auth_service.dart';
+import '../services/api_service.dart';
+
+class HomeScreen extends StatefulWidget {
+  const HomeScreen({super.key});
+
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  List<OHLCCandle> _liveData = [];
+  bool _isLoading = true;
+  String? _error;
+  
+  String _selectedTimeframe = '15m'; 
+  double _minPrice = 0;
+  double _maxPrice = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _fetchLiveChart();
+  }
+
+  Future<void> _fetchLiveChart() async {
+    setState(() => _isLoading = true);
+    try {
+      final response = await http.get(Uri.parse('${ApiService.baseUrl}/api/quant/chart?timeframe=$_selectedTimeframe'));
+      
+      if (response.statusCode == 200) {
+        final decoded = jsonDecode(response.body);
+        final List<dynamic> data = decoded['data'];
+        
+        if (data.isEmpty) throw Exception("No data received");
+
+        List<OHLCCandle> parsedCandles = [];
+        double currentMin = double.infinity;
+        double currentMax = 0;
+
+        for (var item in data) {
+          double o = item['open'].toDouble();
+          double h = item['high'].toDouble();
+          double l = item['low'].toDouble();
+          double c = item['close'].toDouble();
+          
+          parsedCandles.add(OHLCCandle(open: o, high: h, low: l, close: c));
+          
+          if (l < currentMin) currentMin = l;
+          if (h > currentMax) currentMax = h;
+        }
+
+        setState(() {
+          _liveData = parsedCandles;
+          _minPrice = currentMin - 2; 
+          _maxPrice = currentMax + 2; 
+          _isLoading = false;
+        });
+      } else {
+        setState(() {
+          _error = "Server Error: ${response.statusCode}";
+          _isLoading = false;
+        });
+      }
+    } catch (e) {
+      setState(() {
+        _error = "API Connection Failed.";
+        _isLoading = false;
+      });
+    }
+  }
+
+  Widget _timeframeTabs() {
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal, 
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: ['5m', '15m', '1h', '1d'].map((tf) {
+          bool isSelected = _selectedTimeframe == tf;
+          return GestureDetector(
+            onTap: () {
+              if (!isSelected) {
+                setState(() => _selectedTimeframe = tf);
+                _fetchLiveChart(); 
+              }
+            },
+            child: Container(
+              margin: const EdgeInsets.only(left: 6),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(
+                color: isSelected ? ARVisionTheme.neonCyan.withOpacity(0.2) : Colors.transparent,
+                border: Border.all(color: isSelected ? ARVisionTheme.neonCyan : ARVisionTheme.glassBorder),
+                borderRadius: BorderRadius.circular(6),
+              ),
+              child: Text(
+                tf.toUpperCase(), 
+                style: TextStyle(
+                  color: isSelected ? ARVisionTheme.neonCyan : Colors.white, 
+                  fontSize: 10
+                )
+              ),
+            ),
+          );
+        }).toList(),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AppScaffold(
+      currentIndex: 0,
+      onTab: (i) {
+        if (i == 1 && AuthService.isLoggedIn) {
+          Navigator.pushReplacementNamed(context, '/predict');
+        } else if (i == 2 || (!AuthService.isLoggedIn && i == 1)) {
+          Navigator.pushReplacementNamed(context, '/data');
+        }
+      },
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(24),
+        child: Column
